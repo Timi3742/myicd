@@ -1,0 +1,743 @@
+Yes, separating database management from your server code is an excellent architectural decision. Here's how to decouple MariaDB service control from  server.js :
+
+Step 1: Create a Dedicated Database Service Module
+
+Create a new file  dbService.js :
+
+ 
+import { exec } from 'child_process';
+import util from 'util';
+
+const execPromise = util.promisify(exec);
+
+export class DBService {
+  static async start() {
+    try {
+      const { stdout } = await execPromise('sudo systemctl start mariadb');
+      console.log('✅ MariaDB started');
+      return true;
+    } catch (error) {
+      console.error('❌ MariaDB start failed:', error.stderr || error.message);
+      return false;
+    }
+  }
+
+  static async stop() {
+    try {
+      const { stdout } = await execPromise('sudo systemctl stop mariadb');
+      console.log('🛑 MariaDB stopped');
+      return true;
+    } catch (error) {
+      console.error('❌ MariaDB stop failed:', error.stderr || error.message);
+      return false;
+    }
+  }
+
+  static async status() {
+    try {
+      const { stdout } = await execPromise('sudo systemctl status mariadb');
+      return stdout.includes('active (running)');
+    } catch (error) {
+      return false;
+    }
+  }
+}
+ 
+
+Step 2: Modify server.js to Use the Service
+
+Update your  server.js :
+
+ 
+// ... existing imports ...
+import { DBService } from './src/services/dbService.js'; // New import
+
+// ... configuration and pool setup ...
+
+// Database initialization with auto-start
+async function initializeDB() {
+  try {
+    const conn = await pool.getConnection();
+    console.log('Connected to MariaDB!');
+    conn.release();
+    return pool;
+  } catch (err) {
+    console.warn('Database connection failed. Attempting to start MariaDB service...');
+    
+    if (await DBService.start()) {
+      // Wait for service to initialize
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      return initializeDB(); // Retry connection
+    }
+    
+    console.error('Database initialization failed:', err);
+    process.exit(1);
+  }
+}
+
+// ... rest of your existing code ...
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  console.log('\nShutting down server...');
+  
+  server.close(async () => {
+    console.log('Server stopped');
+    await DBService.stop();
+    process.exit(0);
+  });
+});
+
+// Add SIGTERM handler similarly...
+ 
+
+Step 3: Create CLI Commands for DB Management
+
+Add to  package.json :
+
+ 
+"scripts": {
+  "start": "node backend/server.js",
+  "db:start": "node -e \"import('./src/services/dbService.js').then(m => m.DBService.start())\"",
+  "db:stop": "node -e \"import('./src/services/dbService.js').then(m => m.DBService.stop())\"",
+  "db:status": "node -e \"import('./src/services/dbService.js').then(async m => console.log(await m.DBService.status()))\""
+}
+ 
+
+Key Benefits of This Separation:
+
+Single Responsibility Principle
+
+ server.js  focuses on HTTP server logic
+
+ dbService.js  handles only database service operations
+
+Reusability
+Can be used by other parts of your application:
+
+ 
+// In any other file
+import { DBService } from './services/dbService.js';
+await DBService.start();
+ 
+
+Testability
+Easier to mock and test database operations independently
+
+CLI Interface
+Manage DB without starting the full server:
+
+ 
+npm run db:start
+npm run db:status
+ 
+
+Safety
+Contains all sudo commands in one controlled module
+
+Important Considerations:
+
+Permission Management
+Create a dedicated system user with limited privileges instead of using sudo globally
+
+Cross-Platform Support
+Add platform detection in  dbService.js :
+
+ 
+import os from 'os';
+const isWindows = os.platform() === 'win32';
+ 
+
+Service Name Variations
+Handle different service names:
+
+ 
+const serviceName = process.env.DB_SERVICE_NAME || 'mariadb';
+ 
+
+This separation follows best practices for maintainable backend architecture while keeping your core server code clean and focused.
+
+
+
+
+
+Here's the fully updated  server.js  with integrated DB service management:
+
+ 
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+import { DBService } from './src/services/dbService.js'; // Import DB service
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import mariadb from 'mariadb';
+import authRoutes from './src/routes/authRoutes.js';
+import dashboardRoutes from './src/routes/dashboardRoutes.js';
+import profileRouter from './src/routes/profileRoutes.js';
+
+dotenv.config();
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// MariaDB connection pool configuration
+const pool = mariadb.createPool({
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  port: process.env.DB_PORT || 3306,
+  connectionLimit: 10,
+  allowPublicKeyRetrieval: true
+});
+
+// Database initialization with auto-start
+async function initializeDB() {
+  try {
+    const conn = await pool.getConnection();
+    console.log('✅ Connected to MariaDB!');
+    conn.release();
+    return pool;
+  } catch (err) {
+    console.warn('⚠️ Database connection failed. Attempting to start MariaDB service...');
+    
+    if (await DBService.start()) {
+      // Wait for service to initialize
+      console.log('⏳ Waiting for MariaDB to initialize...');
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      return initializeDB(); // Retry connection
+    }
+    
+    console.error('❌ Database initialization failed:', err);
+    process.exit(1);
+  }
+}
+
+// Table creation function
+async function createTables() {
+  const createUsersTable = `
+    CREATE TABLE IF NOT EXISTS users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      email VARCHAR(255) UNIQUE NOT NULL,
+      password VARCHAR(255) NOT NULL,
+      statux ENUM('active', 'inactive', 'pending') DEFAULT 'pending',
+      role ENUM('admin', 'user', 'editor') DEFAULT 'user',
+      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `;
+
+  try {
+    const conn = await pool.getConnection();
+    await conn.query(createUsersTable);
+    conn.release();
+    console.log('✅ Users table created/verified');
+  } catch (err) {
+    console.error('❌ Table creation error:', err);
+  }
+}
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+app.use('/api/profile', profileRouter);
+
+// Database initialization and table setup
+(async () => {
+  await initializeDB();
+  await createTables();
+})();
+
+// Inject database pool into requests
+app.use((req, res, next) => {
+  req.db = pool;
+  next();
+});
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+
+// Start server
+const server = app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
+
+// Graceful shutdown with DB stop
+const gracefulShutdown = async (signal) => {
+  console.log(`\n${signal} received. Shutting down gracefully...`);
+  
+  server.close(async () => {
+    console.log('🔒 HTTP server closed');
+    
+    // Close database connections
+    try {
+      await pool.end();
+      console.log('🔌 Database connections closed');
+    } catch (err) {
+      console.error('❌ Error closing database pool:', err);
+    }
+    
+    // Stop MariaDB service
+    await DBService.stop();
+    console.log('🛑 MariaDB service stopped');
+    process.exit(0);
+  });
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (err) => {
+  console.error('❌ Unhandled Rejection:', err);
+  gracefulShutdown('UNHANDLED_REJECTION');
+});
+
+// Handle uncaught exceptions
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught Exception:', err);
+  gracefulShutdown('UNCAUGHT_EXCEPTION');
+});
+ 
+
+Important Companion File:  dbService.js 
+
+Create this in  src/services/dbService.js :
+
+ 
+import { exec } from 'child_process';
+import util from 'util';
+import os from 'os';
+
+const execPromise = util.promisify(exec);
+const isWindows = os.platform() === 'win32';
+const serviceName = process.env.DB_SERVICE_NAME || 'mariadb';
+
+export class DBService {
+  static async start() {
+    try {
+      const command = isWindows 
+        ? `net start ${serviceName}`
+        : `sudo systemctl start ${serviceName}`;
+      
+      const { stdout } = await execPromise(command);
+      console.log(`✅ ${serviceName} started: ${stdout.trim()}`);
+      return true;
+    } catch (error) {
+      console.error(`❌ ${serviceName} start failed:`, error.stderr || error.message);
+      return false;
+    }
+  }
+
+  static async stop() {
+    try {
+      const command = isWindows 
+        ? `net stop ${serviceName}`
+        : `sudo systemctl stop ${serviceName}`;
+      
+      const { stdout } = await execPromise(command);
+      console.log(`🛑 ${serviceName} stopped: ${stdout.trim()}`);
+      return true;
+    } catch (error) {
+      console.error(`❌ ${serviceName} stop failed:`, error.stderr || error.message);
+      return false;
+    }
+  }
+
+  static async status() {
+    try {
+      const command = isWindows 
+        ? `sc query ${serviceName} | findstr STATE`
+        : `sudo systemctl is-active ${serviceName}`;
+      
+      const { stdout } = await execPromise(command);
+      return isWindows 
+        ? stdout.includes('RUNNING')
+        : stdout.trim() === 'active';
+    } catch (error) {
+      return false;
+    }
+  }
+}
+ 
+
+Key Improvements in This Version:
+
+Cross-Platform Support
+
+Automatically detects Windows/Linux/macOS
+
+Uses appropriate service commands for each OS
+
+Enhanced Error Handling
+
+Visual indicators (✅/⚠️/❌) for quick status recognition
+
+Separate error handling for DB connection vs service management
+
+Graceful Shutdown Sequence
+
+Proper connection pool closing
+
+Ordered shutdown: HTTP server → DB connections → MariaDB service
+
+Robust Process Management
+
+Handles both SIGINT (Ctrl+C) and SIGTERM (process manager signals)
+
+Catches unhandled rejections and exceptions
+
+Configurable Service Name
+
+Can override with  DB_SERVICE_NAME  environment variable
+
+Supports MySQL/MariaDB service name variations
+
+Clear Status Messages
+
+Visual logging with emojis for better readability
+
+Step-by-step shutdown sequence reporting
+
+Setup Notes:
+
+Environment Variables ( .env  file):
+
+ 
+DB_HOST=localhost
+DB_USER=your_user
+DB_PASSWORD=your_password
+DB_NAME=your_db
+# Optional:
+DB_PORT=3306
+DB_SERVICE_NAME=mariadb  # or 'mysql' on some systems
+ 
+
+Permission Setup (Linux/macOS):
+
+ 
+# Add to /etc/sudoers (via visudo)
+your_user ALL=(ALL) NOPASSWD: /bin/systemctl start mariadb
+your_user ALL=(ALL) NOPASSWD: /bin/systemctl stop mariadb
+your_user ALL=(ALL) NOPASSWD: /bin/systemctl is-active mariadb
+ 
+
+This implementation provides a clean separation of concerns while maintaining robust database service management capabilities.
+
+Based on your request to revert  server.js  to a version without automatic MariaDB service management, here's the modified code with explanations of key changes:
+
+ 
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+// REMOVED: DBService import (no longer needed)
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import mariadb from 'mariadb';
+import authRoutes from './src/routes/authRoutes.js';
+import dashboardRoutes from './src/routes/dashboardRoutes.js';
+import profileRouter from './src/routes/profileRoutes.js';
+
+dotenv.config();
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// MariaDB connection pool (unchanged)
+const pool = mariadb.createPool({
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  port: process.env.DB_PORT || 3306,
+  connectionLimit: 10,
+  allowPublicKeyRetrieval: true
+});
+
+// SIMPLIFIED DB initialization
+async function initializeDB() {
+  try {
+    const conn = await pool.getConnection();
+    console.log('✅ Connected to MariaDB!');
+    conn.release();
+    return pool;
+  } catch (err) {
+    // REMOVED: Automatic service start logic
+    console.error('❌ Database connection failed:', err);
+    process.exit(1);
+  }
+}
+
+// Table creation function (unchanged)
+async function createTables() {
+  // ... (same table creation logic)
+}
+
+// Middleware (unchanged)
+app.use(cors());
+app.use(express.json());
+app.use('/api/profile', profileRouter);
+
+// Database initialization (unchanged)
+(async () => {
+  await initializeDB();
+  await createTables();
+})();
+
+// Inject database pool (unchanged)
+app.use((req, res, next) => {
+  req.db = pool;
+  next();
+});
+
+// Routes (unchanged)
+app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+
+// Start server (unchanged)
+const server = app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+});
+
+// SIMPLIFIED graceful shutdown
+const gracefulShutdown = async (signal) => {
+  console.log(`\n${signal} received. Shutting down gracefully...`);
+  
+  server.close(async () => {
+    console.log('🔒 HTTP server closed');
+    
+    // Close database connections (REMOVED service stop)
+    try {
+      await pool.end();
+      console.log('🔌 Database connections closed');
+    } catch (err) {
+      console.error('❌ Error closing database pool:', err);
+    }
+    
+    // REMOVED: DBService.stop() call
+    process.exit(0);
+  });
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+
+// Error handlers (unchanged)
+process.on('unhandledRejection', (err) => {
+  console.error('❌ Unhandled Rejection:', err);
+  gracefulShutdown('UNHANDLED_REJECTION');
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught Exception:', err);
+  gracefulShutdown('UNCAUGHT_EXCEPTION');
+});
+ 
+
+Key Changes Made:
+
+Removed DBService Dependency
+
+Deleted  import { DBService } from './src/services/dbService.js' 
+
+This eliminates automatic service management
+
+Simplified DB Initialization
+
+Removed service start attempts and retry logic
+
+Now exits immediately on connection failure
+
+Streamlined Shutdown Process
+
+Removed  DBService.stop()  call
+
+Only handles connection pool closure
+
+Preserved Core Functionality
+
+Maintained all database connection logic
+
+Kept table creation and route handling
+
+Retained error handling and graceful shutdown
+
+Assumptions:
+
+MariaDB service is now managed externally (e.g., systemd, manual start)
+
+Connection parameters remain in  .env  file
+
+Table schema remains unchanged
+
+Would you like me to explain any specific part in more detail or help with deployment considerations for this simplified version?
+
+To test your backend for user registration and login functionality, follow this structured approach:
+
+Step 1: Verify Server Setup
+
+Ensure MariaDB is running manually (since auto-start was removed):
+
+ 
+sudo systemctl status mariadb
+# If not running: sudo systemctl start mariadb
+ 
+
+Start your Node.js server:
+
+ 
+node server.js
+ 
+
+Look for these success messages:
+
+ ✅ Connected to MariaDB! 
+
+ ✅ Users table created/verified 
+
+ 🚀 Server running on port 5000 
+
+ 
+
+Step 2: Test Registration Endpoint
+
+Request:
+
+ 
+POST /api/auth/register HTTP/1.1
+Host: localhost:5000
+Content-Type: application/json
+
+{
+  "name": "Test User",
+  "email": "test@example.com",
+  "password": "securePassword123"
+}
+ 
+
+Expected Responses:
+
+ 201 Created  on success with user data (excluding password)
+
+ 400 Bad Request  for invalid/missing fields
+
+ 409 Conflict  if email already exists
+
+ 
+
+Step 3: Test Login Endpoint
+
+Request:
+
+ 
+POST /api/auth/login HTTP/1.1
+Host: localhost:5000
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "securePassword123"
+}
+ 
+
+Expected Responses:
+
+ 200 OK  with JWT token in response body:
+ 
+{
+  "token": "eyJhbGciOi...",
+  "user": {
+    "id": 1,
+    "name": "Test User",
+    "email": "test@example.com"
+  }
+}
+ 
+
+ 401 Unauthorized  for invalid credentials
+
+ 404 Not Found  for unregistered email
+
+ 
+
+Step 4: Verify Database Changes
+
+Connect to MariaDB:
+
+ 
+mysql -u your_db_user -p
+ 
+
+Check created user:
+
+ 
+USE your_database_name;
+SELECT * FROM users;
+ 
+
+Verify:
+
+Password is hashed (not plaintext)
+
+ statux  is  pending 
+
+ createdAt / updatedAt  timestamps exist
+
+ 
+
+Step 5: Test Protected Routes (e.g., Profile)
+
+Request:
+
+ 
+GET /api/profile HTTP/1.1
+Host: localhost:5000
+Authorization: Bearer eyJhbGciOi...
+ 
+
+Expected Responses:
+
+ 200 OK  with profile data when valid token provided
+
+ 401 Unauthorized  without/malformed token
+
+ 
+
+Troubleshooting Tips
+
+Connection Issues:
+
+Verify  .env  matches your DB credentials
+
+Check MariaDB logs:  journalctl -u mariadb -f 
+
+Validation Errors:
+
+Test with Postman/Thunder Client for detailed error messages
+
+Check server console for SQL errors
+
+Password Hashing:
+
+Ensure you're using bcrypt or similar in  authRoutes.js 
+
+ 
+// Example in registration handler
+const hashedPassword = await bcrypt.hash(password, 10);
+ 
+
+Token Verification: Verify JWT middleware is properly implemented:
+
+ 
+// In authRoutes.js or middleware
+jwt.verify(token, process.env.JWT_SECRET, (err, user) => { ... });
+ 
+
+Would you like me to provide sample test scripts or explain any specific part in more detail?

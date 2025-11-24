@@ -1,0 +1,1245 @@
+Here’s the complete, updated  server.ts  for your Node.js + TypeScript + SQLite backend, tailored to your project structure and requirements (including user roles, names, and authentication):
+
+ 
+
+ backend/server.ts 
+
+ 
+import express from 'express';
+import cors from 'cors';
+import authRoutes from './src/routes/auth';
+import icdRoutes from './src/routes/icd';
+import dotenv from 'dotenv';
+
+// Load environment variables from .env file
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/icd', icdRoutes);
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'OK' });
+});
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (err: Error) => {
+  console.error('Unhandled Rejection:', err.message);
+});
+ 
+
+
+touch filename.txt
+
+Key Features of This  server.ts :
+
+Environment Variables:
+
+Uses  dotenv  to load configurations (e.g.,  PORT ) from a  .env  file.
+
+Create a  .env  file in  backend/  with:
+ 
+PORT=5000
+JWT_SECRET=your_secret_key  # For future auth token signing
+ 
+
+CORS Support:
+
+Allows frontend requests from any origin ( cors() ). Tighten this in production:
+ 
+app.use(cors({ origin: 'http://your-frontend-domain.com' }));
+ 
+
+Route Modularity:
+
+Auth routes ( /api/auth ) for login/registration.
+
+ICD routes ( /api/icd ) for medical code management (protected by auth middleware).
+
+Error Handling:
+
+Catches unhandled promise rejections to prevent crashes.
+
+Health Check:
+
+Endpoint  /api/health  to verify the server is running.
+
+ 
+
+Required Dependencies
+
+Ensure these are in your  backend/package.json :
+
+ 
+npm install express cors dotenv
+npm install -D @types/express @types/cors typescript ts-node
+ 
+
+ 
+
+Testing the Server
+
+Start the server:
+
+ 
+cd ~/myicd/backend
+npm run dev
+ 
+
+Expected output:
+
+ 
+Server running on http://localhost:5000
+ 
+
+Verify with  curl :
+
+ 
+curl http://localhost:5000/api/health
+ 
+
+Response:
+
+ 
+{ "status": "OK" }
+ 
+
+Test Auth Routes (after setting up  authController.ts ):
+
+ 
+curl -X POST http://localhost:5000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com", "password":"123", "firstname":"John", "lastname":"Doe"}'
+ 
+
+ 
+
+Troubleshooting
+
+ 
+ npm install sqlite3 sqlite
+ 
+ cd ~/myicd/backend  # Navigate to your backend folder
+npm install sqlite3 sqlite --save
+ 
+
+cd ~/myicd/backend
+npm install sqlite3 sqlite --save
+
+npm cache clean --force
+rm -rf node_modules package-lock.json
+npm install
+ 
+
+npm install --save-dev node-gyp @mapbox/node-pre-gyp
+
+ Yes, all the recommended solutions should be executed within your backend folder ( ~/myicd/backend ) where your  package.json  is located. Here's why and how to confirm you're in the right location:
+
+How to Verify You're in the Correct Folder:
+
+Check for package.json:
+
+ 
+ls -la   # Should show your package.json file
+ 
+
+Confirm current directory:
+
+ 
+pwd      # Should return ~/myicd/backend or your equivalent path
+ 
+
+Step-by-Step Execution Guide:
+
+First, navigate to your backend folder (if not already there):
+
+ 
+cd ~/myicd/backend
+ 
+
+Then execute these commands in sequence:
+
+ 
+# 1. Clean existing installations
+rm -rf node_modules package-lock.json
+
+# 2. Install build tools (one-time setup)
+npm install --save-dev node-gyp @mapbox/node-pre-gyp
+
+# 3. Attempt SQLite installation with build flags
+npm install sqlite3 sqlite --build-from-source --save
+
+# 4. If step 3 fails, use this alternative instead
+npm install better-sqlite3 @types/better-sqlite3 --save
+ 
+
+Important Folder-Specific Notes:
+
+Node Modules Location:
+
+All installations will create/modify:
+ node_modules/  (folder)
+
+ package-lock.json  (file)
+
+ package.json  (will be updated)
+
+Configuration Files:
+
+If you have any  .env  or config files, they should remain in this folder
+
+The  dist/  folder (from your TypeScript build) will also be here
+
+After Installation:
+
+Your folder structure should look like:
+ 
+backend/
+├── node_modules/
+├── src/
+├── dist/
+├── package.json
+├── package-lock.json
+└── (other config files)
+ 
+
+Troubleshooting if Issues Persist:
+
+If you still encounter problems specifically in this folder:
+
+Check disk permissions:
+
+ 
+ls -ld ~/myicd/backend
+ 
+
+Verify available space:
+
+ 
+df -h .
+ 
+
+Test with a fresh clone (last resort):
+
+ 
+cd ~
+git clone [your-repo-url] myicd-fresh
+cd myicd-fresh/backend
+npm install
+ 
+
+Would you like me to provide specific commands to verify the successful installation of SQLite in your backend folder after completing these steps?
+
+ 
+ 
+ 
+
+ 
+
+Next Steps
+
+Extend  authMiddleware.ts :
+Add JWT validation for protected routes (e.g., ICD code management).
+
+Add Logging:
+Use  morgan  or  winston  for request logging.
+
+Let me know if you need help with any part!
+
+Since you're switching from MongoDB to SQLite, you'll need to modify your database configuration. Here's how to properly set up SQLite in your backend:
+
+SQLite Configuration Solution:
+
+First, install the required package:
+
+ 
+npm install sqlite3 sqlite
+ 
+
+Modify your  db.js  configuration:
+
+ 
+// backend/config/db.js
+const { Database } = require('sqlite');
+const { open } = require('sqlite/sqlite3');
+const path = require('path');
+
+const connectDB = async () => {
+  try {
+    const db = await open({
+      filename: path.join(__dirname, '../../database.sqlite'), // or your preferred path
+      driver: require('sqlite3').Database
+    });
+
+    console.log('SQLite Connected...');
+    return db;
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+};
+
+module.exports = connectDB;
+ 
+
+Key Differences from MongoDB:
+
+No connection string needed: SQLite uses a local file
+
+Simpler setup: No need for connection options like with MongoDB
+
+File-based: The database is stored in a single file (typically  .sqlite  or  .db )
+
+Additional Recommendations:
+
+For production-ready SQLite:
+
+ 
+const db = await open({
+  filename: ':memory:', // or your file path
+  driver: require('sqlite3').Database,
+  mode: open.OPEN_READWRITE | open.OPEN_CREATE,
+});
+ 
+
+Basic CRUD Example:
+
+ 
+// After connecting
+await db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    email TEXT UNIQUE
+  )
+`);
+ 
+
+Environment Configuration: You might want to modify your  .env  file to remove MongoDB-specific variables and add:
+
+ 
+DB_TYPE=sqlite
+DB_FILE=./database.sqlite
+ 
+
+Would you like me to provide:
+
+Specific examples for migrations/seeding?
+
+How to structure your models with SQLite?
+
+Transaction handling examples?
+
+Best practices for SQLite in Node.js applications?
+
+Let me know which aspects you'd like to explore further about your SQLite implementation.
+
+DB_TYPE=sqlite
+DB_FILE=./database.sqlite
+
+
+pkg install python make clang
+
+export PYTHON=/data/data/com.termux/files/usr/bin/python
+ 
+ cd /data/data/com.termux/files/home/myicd/backend
+ 
+ npm install sqlite3 --build-from-source --save
+ ~/myicd/backend $ npm install sqlite3 --build-from-source --save
+Exit prior to config file resolving
+cause
+call config.load() before reading values
+~/myicd/backend $
+
+This error typically occurs when there's a problem with the Node.js/npm configuration environment in Termux. Let's fix this step-by-step:
+
+Solution for "Exit prior to config file resolving" Error
+
+First, reset npm configuration:
+
+ 
+npm config delete prefix
+npm config set prefix "$(pwd)/.npm-global"
+ 
+cd ~
+ 
+Create a clean environment:
+
+ 
+export NPM_CONFIG_USERCONFIG=/data/data/com.termux/files/home/.npmrc
+export NPM_CONFIG_CACHE=/data/data/com.termux/files/home/.npm
+ 
+
+Reinstall build essentials (even if already installed):
+
+ 
+pkg reinstall python make clang
+ 
+
+Now try installing again with verbose logging:
+
+ 
+npm install sqlite3 --build-from-source --save --verbose
+ 
+ 
+cd /data/data/com.termux/files/home/myicd/backend
+
+npm install sqlite3 --build-from-source --save --verbose
+  
+npm install --sqlite3_binary_host_mirror=https://npm.taobao.org/mirrors/sqlite3 sqlite3 --save
+
+npm install @sqlite.org/sqlite-wasm
+ 
+cd ~
+rm -rf node_modules .npmrc .npm .node-gyp
+
+echo "prefix=/data/data/com.termux/files/home/.npm-global" > ~/.npmrc
+
+export PATH="/data/data/com.termux/files/home/.npm-global/bin:$PATH"
+export NODE_PATH="/data/data/com.termux/files/home/.npm-global/lib/node_modules"
+
+cd ~/myicd/backend
+wget https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm/sqlite-wasm-3.45.1.zip
+unzip sqlite-wasm-3.45.1.zip
+rm sqlite-wasm-3.45.1.zip
+ 
+ pkg update && pkg upgrade -y
+pkg install wget -y
+ 
+  
+cd ~/myicd/backend
+wget https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm/sqlite-wasm-3.45.1.zip
+
+
+
+# Get the latest version automatically
+wget https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm/sqlite-wasm.zip
+unzip sqlite-wasm.zip
+rm sqlite-wasm.zip
+
+
+Official distribution (may be more stable)
+wget https://sqlite.org/wasm/sqlite-wasm-3450200.zip
+unzip sqlite-wasm-3450200.zip
+rm sqlite-wasm-3450200.zip
+ 
+
+# Alternative from GitHub releases
+wget https://github.com/sqlite/sqlite/raw/master/wasm/sqlite-wasm.zip
+
+
+
+# Clean previous attempts
+cd ~/myicd/backend
+rm -rf node_modules package-lock.json
+
+# Install with compilation flags
+npm install better-sqlite3 --build-from-source --sqlite3=`pwd` --verbose
+
+# Verify installation
+node -e "console.log(require('better-sqlite3').Database)"
+
+
+cd ~/myicd/backend
+rm -rf node_modules .npmrc package-lock.json
+
+
+echo "prefix=/data/data/com.termux/files/home/.npm-global" > ~/.npmrc
+echo "python=/data/data/com.termux/files/usr/bin/python" >> ~/.npmrc
+
+
+export PATH="/data/data/com.termux/files/home/.npm-global/bin:$PATH"
+export NPM_CONFIG_USERCONFIG=/data/data/com.termux/files/home/.npmrc
+ 
+
+4. Manual Better
+
+
+# Download the package directly
+wget https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-8.5.1.tgz
+
+# Extract manually
+tar -xzf better-sqlite3-8.5.1.tgz
+cd package
+
+# Install dependencies manually
+npm install --no-package-lock --ignore-scripts
+
+
+cd ~/myicd/backend/package
+rm -rf node_modules .npmrc
+
+echo "prefix=$HOME/.npm-global" > ~/.npmrc
+echo "python=$(which python)" >> ~/.npmrc
+
+
+# In UserLAnd:
+1. Select "Ubuntu 22.04 LTS"
+2. Set up SSH with password authentication
+3. Note the IP (usually 127.0.0.1:2022)
+ 
+ In UserLAnd:
+1. Select "Ubuntu 22.04 LTS"
+2. Set up SSH with password authentication
+3. Note the IP (usually 127.0.0.1:2022)
+ 
+
+
+
+ During UserLAnd setup:
+Choose "Debian" instead of Ubuntu → No Pro prompts
+sudo pro detach  # Disables Pro prompts
+sudo apt remove ubuntu-advantage-tools
+ 
+sudo apt update && sudo apt install sqlite3
+ 
+ 
+ cp -r /sdcard/Android/data/com.termux/files/home/your-project ~/
+ 
+ 
+ls ~/myicd
+tar -czvf /sdcard/myicd.tar.gz -C ~/ myicd
+
+cd /sdcard/
+tar -xzvf myicd.tar.gz -C ~/
+
+
+tar -xzvf /sdcard/myicd.tar.gz -C ~/
+
+
+cp /sdcard/myicd.tar.gz /sdcard/Download/
+
+ 
+tar -xzvf /sdcard/Download/myicd.tar.gz -C ~/
+
+
+cp -r ~/myicd /sdcard/Download/
+
+ 
+cp -r /sdcard/Download/myicd ~/
+ 
+
+  
+# Create project folder
+mkdir -p ~/myicd
+
+# Create frontend and backend subfolders
+mkdir -p ~/myicd/frontend ~/myicd/backend
+
+# Verify structure
+ls -R ~/myicd
+ sudo apt update && sudo apt install sqlite3
+ 
+ 
+ 
+# Check SQLite version
+sqlite3 --version
+
+# Create/open your database file
+sqlite3 ~/myicd/backend/data.db
+
+ 
+
+2 
+
+
+
+
+
+# Build native components
+node-gyp configure
+node-gyp build
+ 
+ 
+# In your backend directory (~/myicd/backend)
+tar -xzf better-sqlite3-8.5.1.tgz
+cd package
+ 
+
+ 
+ 
+ 
+
+# Clean previous attempts
+cd ~/myicd/backend
+rm -rf node_modules package-lock.json
+
+# Install with compilation flags
+npm install better-sqlite3 --build-from-source --sqlite3=`pwd` --verbose
+
+# Verify installation
+node -e "console.log(require('better-sqlite3').Database)"
+
+unzip sqlite-wasm.zip
+ 
+
+
+Alternative Approach (if above fails)
+
+Use a custom .npmrc file:
+
+ 
+echo "python=/data/data/com.termux/files/usr/bin/python" > .npmrc
+echo "scripts-prepend-node-path=true" >> .npmrc
+ 
+
+Try with different install method:
+
+ 
+npm install sqlite3@5.0.2 --build-from-source --save
+ 
+
+Important Notes for Termux:
+
+Always run these commands from your backend directory
+
+The installation might take 5-10 minutes to compile
+
+If you see memory errors, try closing other apps
+
+Verification After Success
+
+ 
+node -e "console.log(require('sqlite3').Database)"
+ 
+
+Should output:  [Function: Database] 
+
+Would you like me to explain any part of this solution in more detail? Or should we try the alternative JavaScript-only SQLite package if this continues to fail?
+ 
+ Excellent! You've successfully completed all the system-level preparations. Now let's proceed with the SQLite installation in your backend folder. Here's exactly what to do next:
+
+Step-by-Step SQLite Installation
+
+Navigate to your backend folder:
+
+ 
+cd /data/data/com.termux/files/home/myicd/backend
+ 
+
+Set Python path (one-time for current session):
+
+ 
+export PYTHON=/data/data/com.termux/files/usr/bin/python
+ 
+
+Install SQLite with verbose logging:
+
+ 
+npm install sqlite3 --build-from-source --save --verbose
+ 
+
+What to Expect During Installation
+
+You'll see compilation output showing:
+ 
+gyp info using python@3.12.12
+clang++ -I... (compilation commands)
+ 
+
+Successful completion will show:
+ 
+[SQLite3] Success: ".../node_sqlite3.node"
+added 1 package in Xs
+ 
+
+If Installation Fails
+
+Try these fallback options:
+
+Alternative mirror (if download fails):
+
+ 
+npm install --sqlite3_binary_host_mirror=https://npm.taobao.org/mirrors/sqlite3 sqlite3 --save
+ 
+
+Pure JavaScript version (if compilation fails):
+
+ 
+npm install sqlite sqlite-base --save
+ 
+
+Post-Installation Verification
+
+Check the installed package:
+
+ 
+npm list sqlite3
+ 
+
+Test basic functionality:
+
+ 
+node -e "console.log(require('sqlite3').Database)"
+ 
+
+Should output:  [Function: Database] 
+
+Would you like me to wait while you attempt the installation? I can help interpret any error messages that might appear during the process. The compilation might take 5-10 minutes depending on your device's performance.
+
+
+// db.ts maintenance tips:
+- Keep connection logic minimal
+- Implement connection pooling if needed
+- Add health check functions
+- Consider migration scripts if using SQLite
+
+// Model files (ICDCode.ts, User.ts):
+- Use TypeORM/Sequelize decorators consistently
+- Document relationships between models
+- Keep model definitions focused (avoid business logic)
+
+~/myicd/backend/
+├── database/
+│   ├── migrations/    # Schema version control (optional)
+│   ├── seeds/         # Test data (optional)
+│   └── db.js          # Database connection config
+├── models/            # Data models (e.g., Task.js)
+├── routes/            # API routes (e.g., tasks.js)
+├── server.js          # Main app entry
+└── package.json
+ 
+ 
+# Create the database file inside ~/myicd/backend/database/
+sqlite3 ~/myicd/backend/database/data.db
+ userland@localhost:~/myicd/backend$ sqlite3 ~/myicd/backend/database/icdnigeria.db
+SQLite version 3.34.1 2021-01-20 14:10:07
+Enter ".help" for usage hints.
+
+2
+
+nano database/db.js
+
+
+// In your User model schema
+const userSchema = new Schema({
+  // ... existing fields
+  isVerified: { type: Boolean, default: false },
+  verificationToken: String,
+  verificationTokenExpires: Date,
+  resetToken: String,
+  resetTokenExpires: Date
+});
+
+ 
+// In User model
+interface User {
+  // ... existing fields
+  isVerified: boolean;
+  verificationToken?: string;
+  verificationTokenExpires?: Date;
+}
+ 
+
+// In your routes file
+router.post('/register', authController.register);
+router.post('/login', authController.login);
+router.get('/verify/:token', authController.verifyEmail);
+router.post('/reset/request', authController.requestPasswordReset);
+router.post('/reset/:token', authController.resetPassword);
+ 
+
+# Create project folder and enter it
+mkdir backend && cd backend
+
+# Initialize package.json (accept all defaults)
+npm init -y
+
+ 
+sudo apt update
+sudo apt install nodejs npm
+ 
+  
+sudo apt --fix-broken install
+sudo dpkg --configure -a
+sudo apt update
+sudo apt upgrade
+
+
+sudo -i  # Switch to root shell
+dpkg --configure -a  # Retry all pending configurations
+exit
+
+ usr/bin/sudo -i
+ 
+which sudo
+
+
+ls -l /usr/local/bin/sudo
+
+su -  # Enter root password when prompted
+
+ls -l /usr/local/bin/sudo
+
+chmod 4755 /usr/local/bin/sudo
+ 
+ls -l /usr/local/bin/sudo
+ 
+ 
+exit
+
+sudo whoami
+sudo -l  # Lists all commands your user can run with sudo
+
+sudo apt --fix-broken install
+sudo dpkg --configure -a
+ 
+sudo chown -R root:root /var/lib/dpkg/
+sudo chmod -R 755 /var/lib/dpkg/
+ 
+  
+ls -ld /var/lib/dpkg/
+
+sudo chown -R root:root /var/lib/dpkg/
+11-xserver-utils.conffiles': Operation not permitted                                                chown: changing ownership of '/var/lib/dpkg/info/x11-xserver-utils.postrm': Operation not permitted chown: changing ownership of '/var/lib/dpkg/info': Operation not permitted                          chown: changing ownership of '/var/lib/dpkg/available': Operation not permitted                     chown: changing ownership of '/var/lib/dpkg/status-old': Operation not permitted                    chown: changing ownership of '/var/lib/dpkg/statoverride-new': Operation not permitted              chown: changing ownership of '/var/lib/dpkg/': Operation not permitted                              userland@localhost:~$  
+
+sudo chown [options] [user]:[group] /path/to/file
+
+   
+ 
+sudo chown -R root:root /var/lib/dpkg/
+ 
+sudo apt update
+ sudo apt --fix-broken install
+ 
+sudo chown -R root:root /var/lib/dpkg/
+sudo chmod -R 755 /var/lib/dpkg/
+
+userland@localhost:~$ sudo chown -R root:root /var/lib/dpkg/
+userland@localhost:~$ sudo chmod -R 755 /var/lib/dpkg/
+userland@localhost:~$  
+
+ 
+sudo apt-get update
+sudo apt-get --reinstall install -f
+
+dpkg-statoverride: error creating backup file '/var/lib/dpkg/statoverride-old': Operation not permitted
+
+
+mount | grep " / "
+
+
+userland@localhost:~$ mount | grep " / "
+/dev/block/dm-10 on / type erofs (ro,nodev,relatime,seclabel,user_xattr,acl,cache_strategy=readaround)
+userland@localhost:~$   
+
+
+sudo mount -o remount,rw /
+mkdir -p ~/.local/usr
+./configure --prefix=$HOME/.local/usr
+make && make install
+
+ 
+./configure --prefix=$HOME/.local/usr
+
+tar xvf package-name.tar.gz  # Extract
+cd package-name/             # Enter the extracted directory
+ls                          # Check if 'configure' exists
+./configure --prefix=$HOME/.local/usr  # Then run it
+
+
+ 
+find ~ -type f -name "configure"
+
+tar xvf your-package.tar.gz  # For .tar.gz  
+tar xjf your-package.tar.bz2 # For .tar.bz2  
+unzip your-package.zip       # For .zip  
+cd your-package/  
+ls                          # Check for "configure"  
+ls -ld /sdcard/  
+
+ 
+tar xvf package-name.tar.gz  # or .tar.bz2
+cd package-name/
+
+
+mkdir ~/your-backend && cd ~/your-backend
+
+
+ 
+npm install express
+  
+
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+source ~/.bashrc
+nvm install --lts  # Installs the latest LTS (Node 20.x as of 2025)
+nvm use --lts
+
+
+ 
+curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # Loads nvm
+[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # Loads autocompletion
+
+ 
+nvm install --lts  # Installs the latest LTS (e.g., Node 20.x)
+nvm use --lts      # Activates it
+node -v            # Verify (should show v18+)
+ 
+node --version
+npm --version
+
+source ~/.nvm/nvm.sh
+
+node --version
+
+nvm ls
+ 
+ 
+nvm use v20.19.5  # Switch to an older LTS version
+ 
+nvm install v20.19.5
+   
+node --version  # Should output "v20.19.5"
+  
+ls
+userland@localhost:~$ ls
+myicd  scopedStorage  sdcard
+userland@localhost:~
+
+nvm ls
+
+
+ 
+nvm use v20.19.5    # Switch to Node.js 20
+# or
+nvm use v24.11.1    # Switch to Node.js 24
+ 
+userland@localhost:~$ nvm use v20.19.5
+Now using node v20.19.5
+userland@localhost:~$
+
+Verify with:
+ 
+node --version  # Should output "v20.19.5"
+npm --version   # Check npm version bundled with Node.js 20
+ Verify with:
+ 
+node --version  # Should output "v20.19.5"
+npm --version   # Check npm version bundled with Node.js 20
+ 
+
+
+ls ~/.nvm/versions/node/v20.19.5/bin/
+
+
+export PATH="$HOME/.nvm/versions/node/v20.19.5/bin:$PATH"
+ 
+
+cd ~/myicd
+
+npm init -y
+  
+# 1. Create and navigate to backend folder
+mkdir -p ~/myicd/backend && cd ~/myicd/backend
+
+# 2. Initialize Node.js project here
+npm init -y
+ 
+Node.js version:
+
+ 
+nvm uninstall v20.19.5
+ 
+
+Reinstall
+
+ 
+nvm install v20.19.5
+ 
+node -v && npm -v
+
+node -v && npm -v
+
+ 
+node -v && npm -v
+ 
+ which node || find / -name "node" 2>/dev/null
+ 
+ 
+chmod +x /home/userland/.nvm/versions/node/v24.11.1/bin/node
+ 
+
+node -v
+ 
+ source ~/.nvm/nvm.sh   # Load nvm
+nvm use v24.11.1       # Explicitly use the installed version
+ 
+nvm install --lts
+# or specify exact LTS version
+nvm install 20
+nvm install 24
+ 
+Add
+ 
+ 
+Installing Node.js v22.20.0 with npm v10.9.3 on Debian (2025 Guide)
+
+Here’s a step-by-step guide to set up Node.js v22.20.0 and npm v10.9.3 in your Debian terminal:
+
+ 
+
+Method 1: Using NVM (Recommended)
+
+NVM (Node Version Manager) allows easy switching between Node.js versions.
+
+1. Install NVM
+
+Run these commands in your Debian terminal:
+
+ 
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.5/install.sh | bash
+source ~/.bashrc  # Reload shell
+ 
+
+2. Install Node.js v22.20.0
+
+ 
+nvm install 22.20.0
+ 
+
+3. Verify Installation
+
+ 
+node -v  # Should output: v22.20.0
+npm -v   # Should output: 10.9.3 (or similar)
+ 
+
+4. Set as Default (Optional)
+
+ 
+nvm alias default 22.20.0
+ 
+
+ 
+
+Method 2: Manual Install via NodeSource (Alternative)
+
+If you prefer not to use NVM, install via NodeSource repository.
+
+1. Add NodeSource Repository
+
+ 
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+ 
+
+2. Install Node.js & npm
+
+ 
+sudo apt-get install -y nodejs
+ 
+
+3. Downgrade npm to v10.9.3 (If Needed)
+
+ 
+sudo npm install -g npm@10.9.3
+ 
+
+4. Verify Versions
+
+ 
+node -v  # Should be v22.20.0
+npm -v   # Should be 10.9.3
+ 
+
+ 
+
+Troubleshooting
+
+Permission Issues? Use  sudo  or fix npm permissions:
+ 
+mkdir ~/.npm-global
+npm config set prefix '~/.npm-global'
+export PATH=~/.npm-global/bin:$PATH
+ 
+
+Node.js Not Found? Ensure  ~/.nvm  is in your  PATH  (check  ~/.bashrc  or  ~/.zshrc ).
+
+ 
+
+Final Notes
+
+✅ Best for Projects:
+
+Stable LTS ( v22.20.0 ) + npm  10.9.3  is ideal for production.
+
+Use  nvm  for easy version switching.
+
+🚀 Need More Help?
+
+Run  nvm ls-remote  to see all available Node.js versions.
+
+Check Node.js Releases for updates.
+
+Let me know if you encounter issues! 😊 
+
+ 
+node -v
+# Should output: v22.20.0
+ 
+
+ userland@localhost:~$ node -v
+-bash: /home/userland/.nvm/versions/node/v22.20.0/bin/node: No such file or directory
+userland@localhost:~$
+
+It looks like you're encountering an error while trying to install Node.js on a Debian-based system (likely Debian 11 "Bullseye"). The error is related to the  dbus  package configuration, not Node.js itself. Here's how to resolve this:
+
+Error Analysis:
+
+Primary Issue: The  dbus  package failed to configure during installation/upgrade.
+
+Specific Error:
+ 
+dpkg-statoverride: error: error creating new backup file '/var/lib/dpkg/statoverride-old': Operation not permitted
+ 
+
+This suggests a permission issue with the  dpkg  system.
+
+Solutions:
+
+Method 1: Fix Broken Dependencies
+
+Run these commands in order:
+
+ 
+sudo apt --fix-broken install
+sudo dpkg --configure -a
+sudo apt update
+sudo apt upgrade
+ 
+
+Method 2: Manual DBus Reconfiguration
+
+If the above doesn't work, try:
+
+ 
+sudo mv /var/lib/dpkg/statoverride /var/lib/dpkg/statoverride.backup
+sudo apt --fix-broken install
+ 
+
+Method 3: Clean and Reinstall
+
+As a last resort:
+
+ 
+sudo apt clean
+sudo apt autoclean
+sudo apt remove --purge dbus
+sudo apt install dbus
+ 
+
+Additional Notes:
+
+Your Node.js version (12.22.12) is quite old. Consider upgrading:
+ 
+curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+sudo apt-get install -y nodejs
+ 
+
+If you're using Docker, this might be a container permission issue - add  --privileged  flag when running the container.
+
+Would you like me to explain any of these steps in more detail?
+
+The error you're encountering ( Operation not permitted  when creating  /var/lib/dpkg/statoverride-old ) typically indicates a filesystem permission issue or SELinux/AppArmor restriction on your Debian-based system. Here's a detailed solution:
+
+Step-by-Step Fix:
+
+1. Check Filesystem Permissions
+
+ 
+ls -ld /var/lib/dpkg/
+ 
+
+If the folder isn't owned by  root:root , fix it:
+ 
+sudo chown root:root /var/lib/dpkg
+sudo chmod 755 /var/lib/dpkg
+ 
+
+2. Temporarily Disable Security Modules
+
+If you're using SELinux or AppArmor:
+
+ 
+# For AppArmor:
+sudo systemctl stop apparmor
+# For SELinux:
+sudo setenforce 0
+ 
+
+3. Force DBus Reconfiguration
+
+ 
+sudo dpkg --force-all --configure -a
+ 
+
+4. Manual Statoverride Fix
+
+ 
+sudo mv /var/lib/dpkg/statoverride /var/lib/dpkg/statoverride.bak
+sudo touch /var/lib/dpkg/statoverride
+sudo chown root:root /var/lib/dpkg/statoverride
+sudo chmod 644 /var/lib/dpkg/statoverride
+ 
+
+5. Complete the Repair
+
+ 
+sudo apt --fix-broken install
+sudo apt update
+sudo apt full-upgrade
+ 
+
+If the Issue Persists:
+
+In Containers: Add  --privileged  flag to your  docker run  command.
+
+Read-Only Filesystem: Remount with write permissions:
+ 
+sudo mount -o remount,rw /
+ 
+
+Disk Space Issues: Check with  df -h  and clean up space if needed.
+
+Prevention for Future:
+
+ 
+sudo apt install apt-listbugs  # Warns about problematic updates
+ 
+
+Would you like me to explain any specific part in more detail? This error often occurs in restricted environments like Docker containers or improperly configured servers.
+
+sudo chown -R root:root /var/lib/dpkg
+sudo chmod -R 755 /var/lib/dpkg
+ For AppArmor:
+sudo systemctl stop apparmor
+# For SELinux:
+sudo setenforce 0
+
+
+sudo apt-get install --reinstall dpkg
+sudo dpkg --configure -a
+  
+sudo apt-get --reinstall install dpkg
+ 6
+apt-get --reinstall install dpkg
+dpkg --configure -a
+apt-get update
+apt-get -f install

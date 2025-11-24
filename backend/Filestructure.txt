@@ -1,0 +1,137 @@
+
+backend/
+├── src/
+│   ├── database/
+│   ├── controllers/
+│   ├── models/
+│   ├── routes/
+│   └── middleware/
+├── server.ts         # Entry point
+├── tsconfig.json     # TypeScript config
+├── package.json      # Dependencies
+└── .env              # Environment variables (if any)
+ 
+ 
+ pkg install termux-services
+sv-enable mariadb  # Enable service autostart
+
+Based on your command and error message ( fail: mariadb: unable to change to service directory: file does not exist ), here’s a step-by-step analysis and solution:
+
+ 
+
+Problem Analysis
+
+Command Context:
+
+ sv-enable  is typically used in systems with runit (a lightweight init system/service supervisor).
+
+The error indicates the system cannot find the MariaDB service directory required by runit.
+
+Likely Causes:
+
+MariaDB isn’t installed correctly.
+
+The runit service directory for MariaDB is missing or misconfigured.
+
+You’re using  sv-enable  on a system that doesn’t use runit (e.g., Ubuntu uses  systemd  by default).
+
+ 
+
+Solutions
+
+✅ 1. Verify MariaDB Installation
+
+Run:
+
+ 
+mariadb --version
+ 
+
+If MariaDB isn’t installed, install it:
+ 
+sudo apt update && sudo apt install mariadb-server  # Debian/Ubuntu
+ 
+
+For other distros, use  yum  (CentOS) or  dnf  (Fedora).
+
+✅ 2. Check the Service Directory
+
+Runit expects services in  /etc/sv/  or  /var/service/ .
+
+Confirm if the  mariadb  directory exists:
+ 
+ls /etc/sv/mariadb  # or /var/service/mariadb
+ 
+
+If missing, create it:
+ 
+sudo mkdir -p /etc/sv/mariadb
+ 
+
+✅ 3. Create a Minimal runit Service File
+
+Create a  run  script for MariaDB:
+
+ 
+sudo nano /etc/sv/mariadb/run
+ 
+
+Add:
+
+ 
+#!/bin/sh
+exec /usr/bin/mysqld_safe --basedir=/usr
+ 
+
+Make it executable:
+
+ 
+sudo chmod +x /etc/sv/mariadb/run
+ 
+
+✅ 4. Enable the Service
+
+Link the service to  /var/service/ :
+
+ 
+sudo ln -s /etc/sv/mariadb /var/service/
+ 
+
+Then start it:
+
+ 
+sudo sv start mariadb
+ 
+
+✅ 5. Alternative: Use systemd (If Not Using Runit)
+
+Most modern systems use  systemd :
+
+ 
+sudo systemctl enable mariadb  # Enable auto-start
+sudo systemctl start mariadb   # Start immediately
+ 
+
+ 
+
+Troubleshooting Tips
+
+Check logs:
+ 
+sudo journalctl -u mariadb      # For systemd
+sudo tail /var/log/mariadb.log  # For manual runs
+ 
+
+Permissions: Ensure  /etc/sv/mariadb  is owned by  root :
+ 
+sudo chown -R root:root /etc/sv/mariadb
+ 
+
+ 
+
+Final Notes
+
+If you’re on a non-runit system (e.g., Ubuntu ≥16.04), use  systemctl  instead.
+
+If issues persist, share your OS/distro for more targeted help!
+(Example:  lsb_release -a )

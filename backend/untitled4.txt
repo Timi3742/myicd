@@ -1,0 +1,178 @@
+Updated MariaDB Table Creation with Complete Schema
+
+Here's the corrected  db.js  implementation with your full table schema:
+
+ 
+import mariadb from 'mariadb';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const config = {
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  connectionLimit: 10
+};
+
+const pool = mariadb.createPool(config);
+
+try {
+  const conn = await pool.getConnection();
+  
+  // Create database if not exists
+  await conn.query(
+    `CREATE DATABASE IF NOT EXISTS ${process.env.DB_NAME}`
+  );
+  
+  // Switch to database
+  await conn.query(`USE ${process.env.DB_NAME}`);
+  
+  // Create users table with complete schema
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      email VARCHAR(255) UNIQUE NOT NULL,
+      password VARCHAR(255) NOT NULL,
+      role ENUM('admin', 'moderator', 'user') DEFAULT 'user',
+      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+  
+  console.log('✅ Database & tables verified/created');
+  conn.release();
+} catch (err) {
+  console.error('❌ Setup failed:', err.message);
+  process.exit(1);
+}
+
+// Reconfigure pool to use the database
+pool.config.database = process.env.DB_NAME;
+
+export default pool;
+ 
+
+Key Improvements in Your Schema:
+
+Password Storage:
+
+ 
+password VARCHAR(255) NOT NULL
+ 
+
+Always store hashed passwords (never plaintext)
+
+Recommend using bcrypt or Argon2 for hashing
+
+Role Management:
+
+ 
+role ENUM('admin', 'moderator', 'user') DEFAULT 'user'
+ 
+
+Provides clear access levels
+
+ENUM ensures only valid roles are stored
+
+Automatic Timestamps:
+
+ 
+createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+ 
+
+Automatically tracks record creation and updates
+
+No manual timestamp management needed
+
+Security Recommendations:
+
+Password Hashing:
+
+ 
+import bcrypt from 'bcrypt';
+
+// When creating user
+const hashedPassword = await bcrypt.hash(plainPassword, 10);
+ 
+
+Role-Based Access Control:
+
+ 
+// Middleware example
+export const adminOnly = (req, res, next) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  next();
+};
+ 
+
+Index Optimization:
+
+ 
+CREATE INDEX idx_email ON users(email);
+CREATE INDEX idx_createdAt ON users(createdAt);
+ 
+
+Sample User Creation:
+
+ 
+import pool from './db.js';
+import bcrypt from 'bcrypt';
+
+export const createUser = async (name, email, password, role = 'user') => {
+  const hashedPassword = await bcrypt.hash(password, 10);
+  
+  try {
+    await pool.query(
+      `INSERT INTO users (name, email, password, role)
+       VALUES (?, ?, ?, ?)`,
+      [name, email, hashedPassword, role]
+    );
+    return { success: true };
+  } catch (err) {
+    // Handle duplicate email (UNIQUE constraint)
+    if (err.code === 'ER_DUP_ENTRY') {
+      return { error: 'Email already exists' };
+    }
+    return { error: 'Database error' };
+  }
+};
+ 
+
+Verification Query:
+
+After setup, you can check the table structure with:
+
+ 
+DESCRIBE users;
+ 
+
+Expected output:
+
+ 
++-----------+---------------------------------+------+-----+-------------------+--------------------------------+
+| Field     | Type                            | Null | Key | Default           | Extra                          |
++-----------+---------------------------------+------+-----+-------------------+--------------------------------+
+| id        | int(11)                         | NO   | PRI | NULL              | auto_increment                 |
+| name      | varchar(255)                    | NO   |     | NULL              |                                |
+| email     | varchar(255)                    | NO   | UNI | NULL              |                                |
+| password  | varchar(255)                    | NO   |     | NULL              |                                |
+| role      | enum('admin','moderator','user')| YES  |     | user              |                                |
+| createdAt | timestamp                       | YES  |     | CURRENT_TIMESTAMP | DEFAULT_GENERATED             |
+| updatedAt | timestamp                       | YES  |     | CURRENT_TIMESTAMP | DEFAULT_GENERATED on update   |
++-----------+---------------------------------+------+-----+-------------------+--------------------------------+
+ 
+
+Would you like me to provide:
+
+Sample authentication middleware using this schema?
+
+Password reset functionality implementation?
+
+Role management helpers?
+
+Migration script from SQLite to MariaDB?

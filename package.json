@@ -1,0 +1,26 @@
+
+{
+  "name": "myicd-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "start:frontend": "npm run dev --workspace=frontend",
+    "start:backend": "npm run dev --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "test": "npm run test --workspaces --if-present",
+    "dev": "run-p start:*",
+    "prepare": "husky install"
+  },
+  "devDependencies": {
+    "npm-run-all": "^4.1.5",
+    "husky": "^9.0.11"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  }
+}

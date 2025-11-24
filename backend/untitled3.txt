@@ -1,0 +1,199 @@
+Absolutely! I'll modify the database schema to include  role ,  createdAt , and  updatedAt  fields, and update all related files accordingly. Here are the changes:
+
+1. Updated Database Schema ( db/db.js )
+
+ 
+const sqlite3 = require('sqlite3').verbose();
+const db = new sqlite3.Database('./db/database.db', sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, (err) => {
+  if (err) return console.error(err.message);
+  console.log('Connected to SQLite database');
+});
+
+// Create tables with new fields
+db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    role TEXT DEFAULT 'user' CHECK(role IN ('admin', 'moderator', 'user')),
+    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+  
+  CREATE TRIGGER IF NOT EXISTS update_user_timestamp
+  AFTER UPDATE ON users
+  FOR EACH ROW
+  BEGIN
+    UPDATE users SET updatedAt = CURRENT_TIMESTAMP WHERE id = OLD.id;
+  END;
+`);
+
+module.exports = db;
+ 
+
+2. Updated User Routes ( routes/userRoutes.js )
+
+ 
+const express = require('express');
+const db = require('../db/db');
+const router = express.Router();
+
+// GET all users
+router.get('/', (req, res) => {
+  db.all('SELECT id, name, email, role, createdAt, updatedAt FROM users', [], (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+// POST create new user
+router.post('/', (req, res) => {
+  const { name, email, role = 'user' } = req.body;
+  
+  db.run(
+    `INSERT INTO users (name, email, role) VALUES (?, ?, ?)`,
+    [name, email, role],
+    function(err) {
+      if (err) return res.status(400).json({ error: err.message });
+      
+      // Get the newly created user
+      db.get(
+        `SELECT id, name, email, role, createdAt, updatedAt 
+         FROM users WHERE id = ?`,
+        [this.lastID],
+        (err, row) => {
+          if (err) return res.status(500).json({ error: err.message });
+          res.status(201).json(row);
+        }
+      );
+    }
+  );
+});
+
+// PUT update user
+router.put('/:id', (req, res) => {
+  const { name, email, role } = req.body;
+  const userId = req.params.id;
+  
+  db.run(
+    `UPDATE users SET name = ?, email = ?, role = ? WHERE id = ?`,
+    [name, email, role, userId],
+    function(err) {
+      if (err) return res.status(400).json({ error: err.message });
+      if (this.changes === 0) return res.status(404).json({ error: 'User not found' });
+      
+      // Get the updated user
+      db.get(
+        `SELECT id, name, email, role, createdAt, updatedAt 
+         FROM users WHERE id = ?`,
+        [userId],
+        (err, row) => {
+          if (err) return res.status(500).json({ error: err.message });
+          res.json(row);
+        }
+      );
+    }
+  );
+});
+
+module.exports = router;
+ 
+
+3. Updated Server Entry Point ( server.js )
+
+ 
+const express = require('express');
+const userRoutes = require('./routes/userRoutes');
+const db = require('./db/db'); // Import db for initialization
+
+const app = express();
+app.use(express.json());
+
+// Routes
+app.use('/api/users', userRoutes);
+
+// Basic health check
+app.get('/health', (req, res) => {
+  db.get("SELECT 1 AS status", (err) => {
+    if (err) return res.status(500).json({ status: 'unhealthy' });
+    res.json({ status: 'healthy' });
+  });
+});
+
+const PORT = 3000;
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+  
+  // Verify database initialization
+  db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='users'", (err, row) => {
+    if (err) console.error('Database initialization error:', err.message);
+    else console.log('Database tables verified');
+  });
+});
+ 
+
+Key Changes Made:
+
+Added new fields to users table:
+
+ role  with default value 'user' and validation
+
+ createdAt  with automatic timestamp
+
+ updatedAt  with automatic timestamp
+
+Created database trigger:
+
+Automatically updates  updatedAt  on any user update
+
+Modified user routes:
+
+Include new fields in all responses
+
+Handle role during user creation/update
+
+Return full user objects with timestamps
+
+Added health check endpoint:
+
+ /health  verifies database connection
+
+Enhanced security:
+
+Never return password fields (not shown here but good practice)
+
+Input validation for role field
+
+To Test:
+
+Create a user:
+
+ 
+curl -X POST http://localhost:3000/api/users \
+  -H "Content-Type: application/json" \
+  -d '{"name":"John Doe", "email":"john@example.com", "role":"admin"}'
+ 
+
+Update a user:
+
+ 
+curl -X PUT http://localhost:3000/api/users/1 \
+  -H "Content-Type: application/json" \
+  -d '{"name":"John Updated", "role":"moderator"}'
+ 
+
+Check timestamps:
+
+ 
+curl http://localhost:3000/api/users
+ 
+
+Would you like me to add:
+
+Authentication with role-based access control?
+
+Additional tables with relationships?
+
+More comprehensive validation middleware?
+
+Pagination for user listings?
