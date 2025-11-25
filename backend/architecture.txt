@@ -834,7 +834,8 @@ Note: The default branch might be `main` instead of `master` on GitHub. Check th
 ```bash
 git push -u origin main
 ```
-
+git remote remove origin  # Replace "origin" with your actual remote name
+ 
 If you initialized the repository with `master` and GitHub expects `main`, you might need to rename the branch or adjust.
 
 ### Additional Notes for Termux:
